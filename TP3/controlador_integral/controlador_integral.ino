@@ -7,8 +7,8 @@
 
 Servo obj_servo;
 
-const int U_MIN = -10;
-const int U_MAX = 10;
+const int U_MIN = -12;
+const int U_MAX = 12;
 
 const int pinTrig = 6;
 const int pinEcho = 7;
@@ -22,29 +22,32 @@ const int T = 20000; // periodo en us
 int t_delay = 0;
 float dif = 0;
 float wx_prom = 0.0; // velocidad angular promedio en x [rad/s]
+float tita0 = 0.0;   // rad: lectura del acelerómetro con la barra a nivel (desnivel del MPU)
+
 
 Adafruit_MPU6050 mpu;
 
 
 // constantes del observador
-const float a11 = 1, a12 = 0.0193581, a13 = -6.3436e-05, a14 = -4.0532e-07;
-const float a21 = 0, a22 = 0.936505, a23 = -0.00624902, a24 = -5.93747e-05;
-const float a31 = 0, a32 = 0, a33 = 0.976017, a34 = 0.0179685;
-const float a41 = 0, a42 = 0, a43 = -2.31075, a44 = 0.795972;
+const float a11 = 1, a12 = 0.02, a13 = 0, a14 = 0;
+const float a21 = 0, a22 = 0.9344, a23 = -0.00651008, a24 = 0;
+const float a31 = 0, a32 = 0, a33 = 1, a34 = 0.02;
+const float a41 = 0, a42 = 0, a43 = -2.572, a44 = 0.7996;
 
-const float b1 = -2.62032e-07;
-const float b2 = -5.16783e-05;
-const float b3 = 0.0237778;
-const float b4 = 2.29099;
+const float b1 = 0;
+const float b2 = 0;
+const float b3 = 0;
+const float b4 = 2.55;
 
-const float l11 = 0.231917, l12 = -0.00316062;
-const float l21 = 0.351402, l22 = -0.0202643;
-const float l31 = -0.000687908, l32 = 0.101075;
-const float l41 = 0.00122019, l42 = -2.23952;
+const float l11 = 0.17592, l12 = -0.00171431;
+const float l21 = 0.0559829, l22 = -0.00902012;
+const float l31 = -0.00394167, l32 = 0.111605;
+const float l41 = 0.00459768, l42 = -2.50529;
 
 // matriz de ganancias
-const float k1 = -200, k2 = -17, k3 = 0.6, k4 = 0.08, ki = 100; 
-//const float k1 = -210, k2 = -16.5, k3 = 0.6, k4 = 0.1, ki = 100; 
+//const float k1 = -80, k2 = -12, k3 = 0.6, k4 = 0.2, ki = 50; 
+//const float k1 = -220, k2 = -53, k3 = 1.1, k4 = 0.1, ki = 265; 
+const float k1 = -175, k2 = -35, k3 = 1.3, k4 = 0.1, ki = 177; 
 // inicializar el estado estimado: pos [m], dpos [m/s], tita [rad], dtita [rad/s]
 float x1_hat = 0, x2_hat = 0, x3_hat = 0, x4_hat = 0;
 float xi = 0.0;
@@ -80,22 +83,23 @@ void setup(void) {
   obj_servo.attach(pinServo);
   obj_servo.writeMicroseconds(angulo_a_us(0));
   delay(1500);
-  float suma = 0;
+  float suma_g = 0, suma_a = 0;
   for (int i = 0; i < 500; i++) {
     sensors_event_t a, g, t;
     mpu.getEvent(&a, &g, &t);
-    suma += g.gyro.x;
+    suma_g += g.gyro.x;
+    suma_a += atan2(a.acceleration.y, a.acceleration.z);
     delay(5);
   }
-  wx_prom = suma / 500.0;   // rad/s, la misma unidad que usa estimar_angulo_rad
-  Serial.print(wx_prom);
+  wx_prom = suma_g / 500.0;   // rad/s
+  tita0   = suma_a / 500.0;   // rad
 
 }
 
 void loop() {
   
   tiempo1 = micros();   
-  float p_ref = 0.0;
+  float p_ref = 0.05;
 
   
   // obtener mediciones
@@ -114,7 +118,7 @@ void loop() {
   actualizar_observador(u_grados, pos_actual, tita);
 
   // enviar a matlab 
-  float datos[9] = {u_grados, pos_actual, x1_hat, dpos, x2_hat, tita, x3_hat, dtita*180/PI, x4_hat};
+  float datos[9] = {u_grados, pos_actual, x1_hat, dpos, x2_hat, tita, x3_hat, dtita*180.0/PI, x4_hat};
   matlab_send(datos, 9);
 
   // controlar la frecuencia de muestreo
@@ -144,11 +148,21 @@ float controlador_integral(){
 
 
 float actualizar_posicion() {
-  //Función para obtener la posicion del carrito (m) usando el sensor de distancia
+  // Obtener la posición del carrito (m)
   unsigned int tiempo_echo = sensor.ping();
-  float distancia = tiempo_echo / (2.0 * vs);
+
   pos_anterior = pos_actual;
-  pos_actual = (distancia - 15)/100.0; // en m
+
+  if (tiempo_echo == 0) {
+    // Pérdida de eco: asumir posición de -15 cm
+    pos_actual = -0.15;
+  } 
+  else {
+    float distancia = tiempo_echo / (2.0 * vs);
+    pos_actual = (distancia - 15.0) / 100.0;
+  }
+
+  return pos_actual;
 }
 
 float calcular_velocidad(){
@@ -178,7 +192,7 @@ float estimar_angulo_rad(sensors_event_t a, sensors_event_t g, float dtita){
   static float alpha_g_inicial = 0;
   static float alpha_g_comp = alpha_g_inicial + dtita * T*1E-6; // estimacion del angulo basada en el giroscopio para el filtro complementario
   
-  float alpha_a_comp = atan2(a.acceleration.y, a.acceleration.z); // estimacion del angulo basada en el acelerometro para el filtro complementario
+  float alpha_a_comp = atan2(a.acceleration.y, a.acceleration.z) - tita0; // estimacion del angulo basada en el acelerometro para el filtro complementario
   float alpha_f = alpha_g_comp*R + alpha_a_comp*(1-R); // estimacion del filtro complementario
   alpha_g_comp = alpha_f + dtita * T*1E-6;
 

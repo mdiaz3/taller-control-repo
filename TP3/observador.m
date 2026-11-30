@@ -1,6 +1,7 @@
 clear all;
 s = tf('s');
 a=3.28; g=-18.65*pi/180;Ts=0.02;
+T = 0.02;
 
 P_servo = 127.5/(s^2+10.02*s+128.6);
 P_carrito = g/(s*(s+a));
@@ -14,8 +15,11 @@ C = [1 0 0 0; 0 0 1 0];
 D = zeros(2,1);
 
 % Discretizacion
-sysd = c2d(ss(A,B,C,D), Ts, 'zoh');
-[A_d,B_d,C_d,~] = ssdata(sysd);
+I = eye(4);
+A_d = I + A*T;
+B_d = B*T;
+C_d = C;
+D_d = D;
 
 %% Observador
 rank(obsv(A,C)); % 8x4 > rango 4 > es observable
@@ -27,7 +31,7 @@ rank(obsv(A,C(1,:))); % 4x4 > rango 4 > es observable
 rank(obsv(A,C(2,:))); % 4x4 > rango 2 > no es observable 
 
 % Polos del observador
-p_obs_c = [-7 -8 -9 -10];          % ajustar manual
+p_obs_c = [-4 -7 -9 -10];
 p_d = exp(p_obs_c*Ts);
 
 L_d = place(A_d', C_d', p_d)';

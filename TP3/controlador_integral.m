@@ -13,8 +13,11 @@ C = [1 0 0 0; 0 0 1 0];
 D = zeros(2,1);
 
 % Discretizacion
-sysd = c2d(ss(A,B,C,D), Ts, 'zoh');
-[A_d,B_d,C_d,~] = ssdata(sysd);
+I = eye(4);
+A_d = I + A*T;
+B_d = B*T;
+C_d = C;
+D_d = D;
 
 % Modelo aumentado: x_aug = [p; dp; tita; dtita; xi]
 Cp = [1 0 0 0];                          % la salida que se integra: la posición
@@ -26,13 +29,14 @@ rank(ctrb(A_aug, B_aug));             % debe dar 5
 
 %% Matriz de ganancias
 p_c = [-4+2j, -4-2j, -8, -9, -7];        % ajustar
-K_aug = place(A_aug, B_aug, exp(p_c*Ts));
+K_aug = acker(A_aug, B_aug, exp(p_c*Ts));
 K  = K_aug(1:4)                         % ganancias de los 4 estados
 Ki = K_aug(5)                          % ganancia del integrador
 disp(K_aug);
 
 %% Verificar especificaciones
-K_aug_manual = [-200, -20, 0.9, 0.05, 150];
+K_aug_manual = [-175, -35, 1.3, 0.1, 177];
+%K_aug_manual = [-220, -53, 1.1, 0.1, 265];
 Acl = A_aug - B_aug*K_aug_manual;               % lazo cerrado (con estado real, sin ruido)
 sys = ss(Acl, B_ref, [1 0 0 0 0], 0, Ts);% entrada: p_ref, salida: p
 info = stepinfo(sys);                    % escalón unitario
