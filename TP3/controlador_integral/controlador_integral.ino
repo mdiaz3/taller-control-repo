@@ -7,8 +7,8 @@
 
 Servo obj_servo;
 
-const int U_MIN = -12;
-const int U_MAX = 12;
+const int U_MIN = -15;
+const int U_MAX = 15;
 
 const int pinTrig = 6;
 const int pinEcho = 7;
@@ -39,15 +39,15 @@ const float b2 = 0;
 const float b3 = 0;
 const float b4 = 2.55;
 
-const float l11 = 0.17592, l12 = -0.00171431;
-const float l21 = 0.0559829, l22 = -0.00902012;
-const float l31 = -0.00394167, l32 = 0.111605;
-const float l41 = 0.00459768, l42 = -2.50529;
+const float l11 = 0.177417, l12 = -0.000638523;
+const float l21 = 0.121607, l22 = -0.00835472;
+const float l31 = -0.00104487, l32 = 0.094973;
+const float l41 = 0.00223139, l42 = -2.44758;
 
 // matriz de ganancias
-//const float k1 = -80, k2 = -12, k3 = 0.6, k4 = 0.2, ki = 50; 
-//const float k1 = -220, k2 = -53, k3 = 1.1, k4 = 0.1, ki = 265; 
-const float k1 = -175, k2 = -35, k3 = 1.3, k4 = 0.1, ki = 177; 
+
+//const float k1 = -57.08, k2 = -12.40, k3 = 0.12, k4 = 0.069, ki = 55.02; 
+const float k1 = -231.20, k2 = -47.32, k3 = 1.31, k4 = 0.1, ki = 263.7; 
 // inicializar el estado estimado: pos [m], dpos [m/s], tita [rad], dtita [rad/s]
 float x1_hat = 0, x2_hat = 0, x3_hat = 0, x4_hat = 0;
 float xi = 0.0;
@@ -99,7 +99,7 @@ void setup(void) {
 void loop() {
   
   tiempo1 = micros();   
-  float p_ref = 0.05;
+  float p_ref = 0.0;
 
   
   // obtener mediciones
